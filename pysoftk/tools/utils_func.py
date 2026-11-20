@@ -3,6 +3,15 @@ from rdkit import Chem
 from rdkit import RDLogger
 RDLogger.DisableLog('rdApp.*')
 
+import logging
+from pathlib import Path
+from typing import Literal
+import pandas as pd
+from openbabel import openbabel, pybel
+
+logger = logging.getLogger(__name__)
+
+ForceFieldType = Literal["mmff94", "mmff94s", "uff", "gaff", "ghemical"]
 
 def get_file_extension(path):
     """Extracts the filename and extension from a given path.
@@ -278,3 +287,84 @@ def create_pol(mol, atom, tpb):
             rwmol1.RemoveAtom(i)
             
     return rwmol1
+
+def rank_conformers(
+    file_path: str | Path,
+    force_field: ForceFieldType = "mmff94",
+    add_hydrogens: bool = False,
+    output_path: str | Path | None = "conformers_ranking.parquet",
+) -> pd.DataFrame:
+    """
+    Calculate single-point energies for conformers in a multi-conformer file
+    (e.g., .pdb, .sdf, .mol2, .xyz), rank them by energy, and optionally save
+    the results to a Parquet file.
+
+    Args:
+        file_path: Path to the multi-conformer molecular file.
+        force_field: OpenBabel force field name ('mmff94', 'mmff94s', 'uff', 'gaff', 'ghemical').
+        add_hydrogens: If True, adds explicit hydrogens before energy calculation.
+        output_path: Path to save the Parquet file. Pass None to skip saving to disk.
+
+    Returns:
+        DataFrame with conformers ranked from lowest to highest energy.
+    """
+    file_path = Path(file_path)
+    if not file_path.is_file():
+        raise FileNotFoundError(f"File not found: {file_path}")
+
+    _, ext = get_file_extension(file_path)
+    file_format = ext.lstrip(".").lower()
+
+    if not file_format or file_format not in pybel.informats:
+        raise ValueError(
+            f"Unsupported or missing file format '{ext}' for file '{file_path.name}'."
+        )
+
+    ff = openbabel.OBForceField.FindForceField(force_field)
+    if ff is None:
+        raise ValueError(
+            f"Force field '{force_field}' not found. "
+            "Common options: mmff94, mmff94s, uff, gaff, ghemical"
+        )
+
+    results = []
+    unit = ff.GetUnit()
+
+    for idx, mol in enumerate(pybel.readfile(file_format, str(file_path)), start=1):
+        if add_hydrogens:
+            mol.addh()
+
+        if not ff.Setup(mol.OBMol):
+            logger.warning(
+                "Could not set up %s for conformer %d in %s. Skipping.",
+                force_field,
+                idx,
+                file_path.name,
+            )
+            continue
+
+        results.append(
+            {
+                "conformer_id": idx,
+                "title": mol.title.strip() or f"conformer_{idx}",
+                "force_field": force_field,
+                "energy": ff.Energy(),
+                "unit": unit,
+            }
+        )
+
+    if not results:
+        raise RuntimeError(f"No conformers were successfully processed from '{file_path}'.")
+
+    df = pd.DataFrame(results)
+    df = df.sort_values(by="energy", ascending=True).reset_index(drop=True)
+    df["rank"] = df.index + 1
+    df["rel_energy"] = df["energy"] - df["energy"].iloc[0]
+    df = df[["rank", "conformer_id", "title", "energy", "rel_energy", "unit", "force_field"]]
+
+    if output_path is not None:
+        output_path = Path(output_path)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        df.to_parquet(output_path, index=False)
+
+    return df
