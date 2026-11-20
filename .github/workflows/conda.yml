@@ -45,9 +45,12 @@ jobs:
       - name: Installing PySoftK
         shell: bash -l {0}
         run: |
-           python -m pip install wheel
-           python -m pip install "setuptools<70.0.0"
-           python -m pip install .  
+          python -m pip install wheel
+          python -m pip install "setuptools<70.0.0"
+          if [[ "${{ runner.os }}" == "macOS" ]]; then
+            export LDSHARED="clang -dynamiclib -undefined dynamic_lookup"
+          fi
+          python -m pip install .
 
       - name: Run PySoftK-pysoftk test
         working-directory: ./test/test_pysoftk
