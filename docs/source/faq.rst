@@ -20,7 +20,8 @@ If you find PySoftK_ useful in your research please cite the following articles:
 Known problems
 ---------------
 
-Some users have reported problems while trying to use PySCF-semiempirical_ methods in Mac-OS. In this case, we recommend that the user re-install the 
-packages (as indicated in PySCF-install_) after the installation of PySoftK_. This process is tried by PySoftK_ as part of the setup.py, however sometimes 
-fails. Please be aware that also the extension module **pyscf[geomopt]** needs to be installed.
+PySoftK_ declares PySCF-semiempirical_ as an installation dependency in
+``pyproject.toml``. If you have trouble using the semiempirical methods on
+macOS, reinstall the packages as described in PySCF-install_ after installing
+PySoftK_. The **pyscf[geomopt]** extension also needs to be installed.
 

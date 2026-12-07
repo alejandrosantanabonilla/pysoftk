@@ -13,7 +13,8 @@
 
 ## Windows users:
 
-Please take note that PySCF doesn't support Windows OS. Therefore, you should comment out that package in the `setup.py` file if you would like to install **PySoftK** on Windows.
+PySoftK requires PySCF versions older than 2.5.0, which do not provide native Windows wheels.
+Use a Linux or macOS environment for the installation instructions below.
 ---
 
 # Pip installation
